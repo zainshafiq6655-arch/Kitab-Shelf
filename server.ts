@@ -115,9 +115,9 @@ async function ensureBooksSeeded(): Promise<void> {
   if (!hasServerConfig) return;
 
   const admin = getSupabaseAdmin();
-  const { count, error } = await admin.from('books').select('id', { count: 'exact', head: true });
+  const { count, error } = await admin.from('books').select('id', { count: 'exact' }).limit(1);
   if (error) {
-    throw new Error(`Supabase books check failed: ${error.message}`);
+    throw new Error(`Supabase books check failed: ${error.message || error.code || 'Unknown database error'}`);
   }
 
   if (!count || count === 0) {
@@ -173,12 +173,23 @@ async function startServer() {
 
     try {
       const admin = getSupabaseAdmin();
+      const authCheck = await admin.auth.admin.listUsers({ page: 1, perPage: 1 });
+      if (authCheck.error) {
+        res.status(503).json({
+          configured: true,
+          connected: false,
+          tablesReady: false,
+          error: `Supabase Auth admin check failed: ${authCheck.error.message}`,
+        });
+        return;
+      }
+
       const [booksCheck, profilesCheck, readingCheck, searchCheck, interestsCheck] = await Promise.all([
-        admin.from('books').select('id', { count: 'exact', head: true }),
-        admin.from('profiles').select('id', { count: 'exact', head: true }),
-        admin.from('reading_history').select('id', { count: 'exact', head: true }),
-        admin.from('search_history').select('id', { count: 'exact', head: true }),
-        admin.from('user_interests').select('id', { count: 'exact', head: true }),
+        admin.from('books').select('id', { count: 'exact' }).limit(1),
+        admin.from('profiles').select('id', { count: 'exact' }).limit(1),
+        admin.from('reading_history').select('id', { count: 'exact' }).limit(1),
+        admin.from('search_history').select('id', { count: 'exact' }).limit(1),
+        admin.from('user_interests').select('id', { count: 'exact' }).limit(1),
       ]);
 
       const firstError =
@@ -193,13 +204,13 @@ async function startServer() {
           configured: true,
           connected: true,
           tablesReady: false,
-          error: `Connected to Supabase, but schema migration is pending: ${firstError.message}`,
+          error: `Connected to Supabase, but schema migration is pending: ${firstError.message || firstError.code || 'Tables not found'}`,
         });
         return;
       }
 
       await ensureBooksSeeded();
-      const { count } = await admin.from('books').select('id', { count: 'exact', head: true });
+      const { count } = await admin.from('books').select('id', { count: 'exact' }).limit(1);
 
       res.json({
         configured: true,
@@ -237,15 +248,16 @@ async function startServer() {
       const admin = getSupabaseAdmin();
       const { count, error } = await admin
         .from('profiles')
-        .select('id', { count: 'exact', head: true })
-        .eq('role', 'admin');
+        .select('id', { count: 'exact' })
+        .eq('role', 'admin')
+        .limit(1);
 
       if (error) {
         res.json({
           hasAdmin: false,
           envSecretConfigured: Boolean(process.env.ADMIN_ACCESS_SECRET && process.env.ADMIN_ACCESS_SECRET.trim()),
           supabaseConfigured: true,
-          schemaWarning: error.message,
+          schemaWarning: error.message || error.code || 'Profiles table not found',
         });
         return;
       }
@@ -281,11 +293,14 @@ async function startServer() {
 
       const { count: adminCount, error: countErr } = await admin
         .from('profiles')
-        .select('id', { count: 'exact', head: true })
-        .eq('role', 'admin');
+        .select('id', { count: 'exact' })
+        .eq('role', 'admin')
+        .limit(1);
 
       if (countErr) {
-        res.status(503).json({ error: `Supabase profiles table not ready: ${countErr.message}` });
+        res.status(503).json({
+          error: `Supabase profiles table not ready: ${countErr.message || countErr.code || 'Run SQL migrations'}`,
+        });
         return;
       }
 
@@ -1084,8 +1099,8 @@ async function startServer() {
           .from('profiles')
           .select('id, email, full_name, role, preferred_language, created_at')
           .order('created_at', { ascending: false }),
-        admin.from('reading_history').select('id', { count: 'exact', head: true }),
-        admin.from('search_history').select('id', { count: 'exact', head: true }),
+        admin.from('reading_history').select('id', { count: 'exact' }).limit(1),
+        admin.from('search_history').select('id', { count: 'exact' }).limit(1),
       ]);
 
       if (booksRes.error) throw new Error(booksRes.error.message);
@@ -1305,8 +1320,9 @@ async function startServer() {
       if (req.params.id === req.user!.id && targetRole !== 'admin') {
         const { count } = await admin
           .from('profiles')
-          .select('id', { count: 'exact', head: true })
-          .eq('role', 'admin');
+          .select('id', { count: 'exact' })
+          .eq('role', 'admin')
+          .limit(1);
 
         if ((count ?? 0) <= 1) {
           res.status(400).json({ error: 'Cannot remove the last remaining administrator.' });

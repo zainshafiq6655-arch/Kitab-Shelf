@@ -372,8 +372,14 @@ export function AuthScreen({ onNavigatePublic }: AuthScreenProps) {
 
           {adminStatus?.schemaWarning && (
             <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1.5">
-              <p className="font-semibold">Supabase Schema Pending</p>
-              <p>Run the SQL migration scripts in your Supabase SQL Editor to create the required tables.</p>
+              <p className="font-semibold">Supabase Schema or Permissions Pending</p>
+              <p className="leading-relaxed">
+                Run <code className="font-mono font-semibold">001_initial_schema.sql</code>,{' '}
+                <code className="font-mono font-semibold">002_seed_books.sql</code>, and{' '}
+                <code className="font-mono font-semibold">003_grants_and_permissions.sql</code> in your Supabase SQL
+                Editor.
+              </p>
+              <p className="font-mono text-[11px] text-amber-800">{adminStatus.schemaWarning}</p>
             </div>
           )}
 
